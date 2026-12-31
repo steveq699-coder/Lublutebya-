@@ -1,512 +1,148 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>для тебя 🤍</title>
-  <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body {
-      width: 100%;
-      height: 100%;
-      background: #030305;
-      color: #fff;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      overflow: hidden;
-    }
-
-    #loader {
-      position: fixed;
-      inset: 0;
-      background: #030305;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      z-index: 50;
-      transition: opacity 0.55s ease;
-    }
-    .grid-icon {
-      display: grid;
-      grid-template-columns: repeat(2, 16px);
-      gap: 6px;
-      animation: pulse 1s infinite ease-in-out;
-    }
-    .grid-icon div {
-      width: 16px;
-      height: 16px;
-      border-radius: 4px;
-      background: #4b5563;
-    }
-    @keyframes pulse {
-      0%, 100% { transform: scale(0.92); opacity: 0.45; }
-      50% { transform: scale(1.06); opacity: 1; }
-    }
-
-    #scene {
-      position: fixed;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      z-index: 1;
-    }
-
-    #title {
-      position: fixed;
-      top: 38px;
-      left: 0;
-      right: 0;
-      text-align: center;
-      font-size: 22px;
-      font-weight: 400;
-      letter-spacing: 0.4px;
-      color: #f3f4f6;
-      z-index: 10;
-      min-height: 30px;
-      pointer-events: none;
-    }
-    .cursor {
-      display: inline-block;
-      width: 1.5px;
-      height: 21px;
-      background: #e5e7eb;
-      margin-left: 2px;
-      vertical-align: -3px;
-      animation: blink 0.85s infinite;
-    }
-    @keyframes blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
-
-    #editor {
-      position: fixed;
-      bottom: 18px;
-      left: 50%;
-      transform: translateX(-50%);
-      width: calc(100% - 24px);
-      max-width: 380px;
-      background: rgba(16, 17, 22, 0.94);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: 14px;
-      overflow: hidden;
-      z-index: 15;
-      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.9);
-      transition: opacity 0.85s ease, transform 0.85s ease;
-    }
-    #editor.hidden {
-      opacity: 0;
-      transform: translate(-50%, 45px);
-      pointer-events: none;
-    }
-    .editor-head {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      padding: 8px 12px;
-      background: rgba(255, 255, 255, 0.03);
-      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-      font-size: 11.5px;
-      color: #9ca3af;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    }
-    .dot { width: 8px; height: 8px; border-radius: 50%; }
-    .dot.r { background: #ef4444; }
-    .dot.y { background: #f59e0b; }
-    .dot.g { background: #22c55e; }
-    .editor-body {
-      padding: 10px 12px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 11.5px;
-      line-height: 1.55;
-      color: #d1d5db;
-      height: 92px;
-      overflow: hidden;
-    }
-    .code-line {
-      display: flex;
-      gap: 10px;
-      white-space: pre;
-    }
-    .ln { color: #4b5563; user-select: none; min-width: 16px; text-align: right; }
-    .kw { color: #c084fc; }
-    .fn { color: #60a5fa; }
-    .str { color: #86efac; }
-    .op { color: #9ca3af; }
-
-    #final-msg {
-      position: fixed;
-      bottom: 34px;
-      left: 18px;
-      right: 18px;
-      text-align: center;
-      font-size: 18px;
-      font-weight: 500;
-      line-height: 1.45;
-      color: #f9fafb;
-      opacity: 0;
-      transform: translateY(14px);
-      transition: opacity 1s ease, transform 1s ease;
-      z-index: 20;
-      pointer-events: none;
-    }
-    #final-msg.show {
-      opacity: 1;
-      transform: translateY(0);
-    }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ёлка для тебя</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+canvas{display:block;width:100%;height:100%;cursor:pointer}
+</style>
 </head>
 <body>
+<canvas id="c"></canvas>
+<script>
+// ===== МОЖНО МЕНЯТЬ =====
+const TITLE = 'для тебя';
+const WORDS = 'я тебя люблю ';
+const WISH = ['с новым годом, маленькая ❤️', 'следующую ёлку уже вместе', 'наряжать будем)'];
+// ========================
 
-  <div id="loader">
-    <div class="grid-icon"><div></div><div></div><div></div><div></div></div>
-  </div>
+const c = document.getElementById('c'), g = c.getContext('2d');
+const W = 480, H = 854;
+let S, ox, oy, start = performance.now();
+function resize() {
+  const d = Math.min(devicePixelRatio || 1, 2);
+  c.width = innerWidth * d; c.height = innerHeight * d;
+  S = Math.min(c.width / W, c.height / H);
+  ox = (c.width - W * S) / 2; oy = (c.height - H * S) / 2;
+}
+addEventListener('resize', resize); resize();
+c.onclick = () => start = performance.now();   // клик — заново
 
-  <div id="title"></div>
-  <canvas id="scene"></canvas>
+const rnd = (a, b) => a + Math.random() * (b - a);
+const clamp = v => Math.max(0, Math.min(1, v));
+const ease = v => 1 - Math.pow(1 - clamp(v), 3);
+const TOP = 135, BOTTOM = 615;
 
-  <div id="editor">
-    <div class="editor-head">
-      <div class="dot r"></div><div class="dot y"></div><div class="dot g"></div>
-      <span style="margin-left:6px;">wish.ts</span>
-    </div>
-    <div class="editor-body" id="code-area"></div>
-  </div>
+// Буквы, из которых состоит ёлка (6 ярусов веток)
+const dots = [];
+const tiers = 6;
+for (let y = TOP, i = 0; y < BOTTOM; y += 6) {
+  const p = (y - TOP) / (BOTTOM - TOP);
+  const f = (p * tiers) % 1;                       // позиция внутри яруса
+  const half = 6 + p * 180 * (0.68 + 0.38 * f);
+  for (let x = -half; x <= half; x += 4.6) {
+    const edge = Math.abs(x) / half;
+    const tip = f > 0.66 && Math.random() < (f - 0.45);
+    const light = tip ? rnd(60, 85) : rnd(14, 26) + f * 22;
+    dots.push({
+      x: W / 2 + x + rnd(-2, 2),
+      y: y + rnd(-2, 2) + edge * edge * 14 + Math.sin(x / 9) * 4 * f,
+      ch: WORDS[i++ % WORDS.length],
+      color: `hsl(${rnd(150, 170)},${tip ? 30 : 60}%,${light}%)`,
+      delay: p * 0.9 + rnd(0, 0.5),
+      phase: rnd(0, 7)
+    });
+  }
+}
 
-  <div id="final-msg"></div>
+function heart(x, y, r) {
+  g.save(); g.translate(x, y); g.scale(r / 17, r / 17);
+  g.shadowColor = '#ff2850'; g.shadowBlur = 25;
+  const fill = g.createRadialGradient(-6, -6, 2, 0, 0, 20);
+  fill.addColorStop(0, '#ff6b88'); fill.addColorStop(1, '#b30d32');
+  g.fillStyle = fill;
+  g.beginPath();
+  for (let a = 0; a < 6.3; a += 0.1)
+    g.lineTo(16 * Math.sin(a) ** 3,
+      -(13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)));
+  g.fill(); g.restore();
+}
 
-  <script>
-    const CONFIG = {
-      titleText: "для тебя",
-      sourceText: "я тебя люблю ",
-      finalText: "с новым годом, маленькая ❤️\nследующую ёлку уже вместе\nнаряжать будем)"
-    };
+function glow(x, y, r, alpha) {
+  g.fillStyle = `rgba(255,190,70,${alpha * 0.18})`;
+  g.beginPath(); g.arc(x, y, r * 3.5, 0, 7); g.fill();
+  g.fillStyle = `rgba(255,235,170,${alpha})`;
+  g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+}
 
-    if (window.Telegram && window.Telegram.WebApp) {
-      Telegram.WebApp.ready();
-      Telegram.WebApp.expand();
-    }
+// Золотая гирлянда-спираль: u от 0 (низ) до 1 (верхушка)
+function spiral(t, progress) {
+  g.globalCompositeOperation = 'lighter';
+  const N = 700;
+  for (let i = 0; i < N * progress; i++) {
+    const u = i / N;
+    const a = u * Math.PI * 7 + 2.6;
+    const depth = Math.cos(a);                     // < 0 — за ёлкой
+    if (depth < -0.25) continue;
+    const y = BOTTOM - 25 - u * (BOTTOM - TOP - 30) + depth * 14;
+    const x = W / 2 + Math.sin(a) * (10 + (1 - u) * 170);
+    const tw = 0.55 + 0.45 * Math.sin(i * 1.7 + t * 6);
+    glow(x + Math.sin(i * 12.9) * 3, y + Math.cos(i * 7.3) * 3,
+         0.8 + tw * 1.1, clamp(depth + 0.4) * tw);
+    if (progress < 1 && i > N * progress - 2) glow(x, y, 5, 1);
+  }
+  g.globalCompositeOperation = 'source-over';
+}
 
-    const canvas = document.getElementById("scene");
-    const ctx = canvas.getContext("2d");
+function star(x, y, r) {
+  g.save(); g.shadowColor = '#ffc14d'; g.shadowBlur = 30; g.fillStyle = '#fff0b8';
+  g.beginPath(); g.moveTo(x, y - r);
+  [[r, 0], [0, r], [-r, 0], [0, -r]].forEach(([dx, dy]) => g.quadraticCurveTo(x, y, x + dx, y + dy));
+  g.fill(); g.restore();
+}
 
-    let W = 0, H = 0, cx = 0, cy = 0, scale = 1;
-    function resize() {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      W = window.innerWidth;
-      H = window.innerHeight;
-      canvas.width = W * dpr;
-      canvas.height = H * dpr;
-      canvas.style.width = W + "px";
-      canvas.style.height = H + "px";
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      cx = W / 2;
-      cy = H * 0.48;
-      scale = Math.min(W / 390, H / 780);
-    }
-    window.addEventListener("resize", resize);
-    resize();
+function frame(now) {
+  const t = (now - start) / 1000;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
+  g.setTransform(S, 0, 0, S, ox, oy);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
 
-    // Строим плотную сетку ячеек-букв для сердца (в центре на старте)
-    const heartCells = [];
-    const chars = CONFIG.sourceText.replace(/\s+/g, "");
-    let cIdx = 0;
-    for (let y = -18; y <= 18; y += 1.05) {
-      for (let x = -20; x <= 20; x += 1.05) {
-        const nx = x / 16;
-        const ny = -y / 15;
-        const f = Math.pow(nx * nx + ny * ny - 1, 3) - nx * nx * Math.pow(ny, 3);
-        if (f <= 0) {
-          const dist = Math.hypot(nx, ny);
-          heartCells.push({
-            x: x * 5.2,
-            y: y * 5.2,
-            ch: chars[cIdx++ % chars.length],
-            shade: Math.max(0.35, 1 - dist * 0.42)
-          });
-        }
-      }
-    }
+  // Надпись сверху печатается по буквам
+  g.fillStyle = '#d8cfc0'; g.font = '18px monospace';
+  g.fillText(TITLE.slice(0, Math.floor(t * 8)) + (t % 1 < 0.5 ? '|' : ' '), W / 2, 70);
 
-    // Ореол из микротекста вокруг сердца (как на 0:14)
-    const haloCells = [];
-    for (let i = 0; i < 160; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const r = 95 + Math.random() * 68;
-      const phrase = ["я тебя люблю", "люблю", "love", "echo"][i % 4];
-      haloCells.push({
-        x: Math.cos(a) * r,
-        y: Math.sin(a) * r * 0.92,
-        text: phrase,
-        alpha: 0.25 + Math.random() * 0.55,
-        phase: Math.random() * Math.PI * 2
-      });
-    }
+  // Ёлка вырастает из сердца (1–4 с)
+  g.font = 'bold 7px monospace';
+  for (const d of dots) {
+    const k = ease((t - 1 - d.delay) / 1.8);
+    if (!k) continue;
+    g.globalAlpha = k * (0.85 + 0.15 * Math.sin(t * 2.5 + d.phase));
+    g.fillStyle = d.color;
+    g.fillText(d.ch, W / 2 + (d.x - W / 2) * k, 300 + (d.y - 300) * k);
+  }
+  g.globalAlpha = 1;
 
-    // Строим ярусную ёлку из плотных ячеек-букв (с просветами между ветками как на видео)
-    const treeCells = [];
-    const tiers = 7;
-    const rowsPerTier = 5;
-    let rowGlobal = 0;
-    for (let t = 0; t < tiers; t++) {
-      const tierProgress = t / (tiers - 1);
-      for (let r = 0; r < rowsPerTier; r++) {
-        const localR = r / (rowsPerTier - 1);
-        const y = -128 + (tierProgress * 0.86 + localR * 0.16) * 265;
-        const baseHalfW = (18 + tierProgress * 135) * (0.55 + localR * 0.55);
-        const cols = Math.max(5, Math.floor(baseHalfW / 5.6));
-        for (let c = -cols; c <= cols; c++) {
-          const ratio = c / cols;
-          const edgeMask = 1 - Math.pow(Math.abs(ratio), 2.4);
-          if (edgeMask < 0.12) continue;
-          if (Math.random() > 0.88) continue;
+  // Гирлянда (5–8 с)
+  spiral(t, clamp((t - 5) / 3));
 
-          const x = c * 5.6 + (Math.random() - 0.5) * 2.2;
-          const isHighlight = Math.random() < 0.14 + localR * 0.12;
-          const isOrnament = Math.random() < 0.045;
-          treeCells.push({
-            x,
-            y,
-            tier: t,
-            rowOrder: rowGlobal,
-            ch: chars[(rowGlobal + Math.abs(c)) % chars.length],
-            isHighlight,
-            isOrnament,
-            twinkle: Math.random() * Math.PI * 2
-          });
-        }
-        rowGlobal++;
-      }
-    }
+  // Сердце → звезда (8 с) → снова сердце (12 с)
+  const beat = 1 + 0.07 * Math.max(0, Math.sin(t * 5));
+  const up = ease((t - 1) / 2.2);
+  if (t > 8 && t < 12) star(W / 2, TOP - 22, 30 * beat);
+  else heart(W / 2, 300 - (300 - TOP + 18) * up, (55 - 39 * up) * beat);
 
-    // Спираль гирлянды (идёт от низа ёлки к макушке)
-    const spiralPts = [];
-    for (let i = 0; i <= 220; i++) {
-      const p = i / 220;
-      const y = 136 - p * 276;
-      const halfW = (14 + (1 - p) * 145) * (0.86 + 0.14 * Math.sin(p * Math.PI * 14));
-      const angle = p * Math.PI * 11.5;
-      spiralPts.push({
-        x: Math.sin(angle) * halfW,
-        y,
-        z: Math.cos(angle),
-        p
-      });
-    }
+  // Поздравление (13 с)
+  g.globalAlpha = clamp(t - 13);
+  g.fillStyle = '#fbeed5'; g.font = 'bold 24px system-ui, sans-serif';
+  WISH.forEach((line, i) => g.fillText(line, W / 2, 690 + i * 36));
+  g.globalAlpha = 1;
 
-    let phase = 0; // 0: load, 1: heart+halo, 2: unfold tree, 3: spiral, 4: star flare, 5: final
-    let treeProgress = 0;
-    let spiralProgress = 0;
-    let starPower = 0;
-    let startTs = 0;
-
-    function drawFourPointStar(x, y, power, t) {
-      if (power <= 0.01) return;
-      const pulse = 1 + Math.sin(t * 7) * 0.12;
-      const len = (24 + power * 78) * pulse * scale;
-      const thick = (2.2 + power * 4.5) * scale;
-
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.globalAlpha = Math.min(1, power * 1.15);
-
-      const grad = ctx.createRadialGradient(0, 0, 0, 0, 0, len * 0.7);
-      grad.addColorStop(0, "rgba(255,255,255,1)");
-      grad.addColorStop(0.25, "rgba(254,240,138,0.85)");
-      grad.addColorStop(1, "rgba(250,204,21,0)");
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(0, 0, len * 0.65, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = "#fffbeb";
-      ctx.shadowColor = "#fde047";
-      ctx.shadowBlur = 18;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, len, thick, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.ellipse(0, 0, thick, len * 1.15, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    function drawTopHeart(x, y, s, t, glow) {
-      const pulse = 1 + Math.sin(t * 4.5) * 0.07;
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.scale(s * pulse, s * pulse);
-      ctx.beginPath();
-      ctx.moveTo(0, -4);
-      ctx.bezierCurveTo(6, -13, 17, -4, 0, 11);
-      ctx.bezierCurveTo(-17, -4, -6, -13, 0, -4);
-      ctx.closePath();
-      ctx.shadowColor = "#ff2e63";
-      ctx.shadowBlur = 14 + glow * 26;
-      ctx.fillStyle = "#ff1f5a";
-      ctx.fill();
-      ctx.restore();
-    }
-
-    function render(ts) {
-      if (!startTs) startTs = ts;
-      const elapsed = (ts - startTs) / 1000;
-
-      ctx.clearRect(0, 0, W, H);
-
-      const heartCenterY = phase >= 2 ? cy - 156 * scale : cy;
-
-      // Фаза 1: сердце из букв + ореол
-      if (phase === 1) {
-        for (const h of haloCells) {
-          const a = h.alpha * (0.65 + 0.35 * Math.sin(elapsed * 3 + h.phase));
-          ctx.font = `500 ${(9.5 * scale).toFixed(1)}px ui-monospace, monospace`;
-          ctx.fillStyle = `rgba(74, 222, 128, ${a})`;
-          ctx.textAlign = "center";
-          ctx.fillText(h.text, cx + h.x * scale, cy + h.y * scale);
-        }
-        ctx.font = `700 ${(7.2 * scale).toFixed(1)}px ui-monospace, monospace`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        for (const cell of heartCells) {
-          const r = Math.floor(175 + cell.shade * 80);
-          const g = Math.floor(20 + cell.shade * 35);
-          ctx.fillStyle = `rgb(${r}, ${g}, 85)`;
-          ctx.fillText(cell.ch, cx + cell.x * scale, cy + cell.y * scale);
-        }
-      }
-
-      // Фаза 2+: сборка ёлки из ячеек-букв
-      if (phase >= 2) {
-        treeProgress = Math.min(1, treeProgress + 0.014);
-        const maxRow = treeProgress * rowGlobal;
-
-        ctx.font = `600 ${(7.4 * scale).toFixed(1)}px ui-monospace, monospace`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-
-        for (const cell of treeCells) {
-          if (cell.rowOrder > maxRow) continue;
-          const reveal = Math.min(1, (maxRow - cell.rowOrder) / 3.2);
-          const shimmer = 0.72 + 0.28 * Math.sin(elapsed * 4 + cell.twinkle);
-
-          if (cell.isOrnament) {
-            ctx.fillStyle = `rgba(254, 240, 138, ${reveal * shimmer})`;
-          } else if (cell.isHighlight) {
-            ctx.fillStyle = `rgba(167, 243, 208, ${reveal * shimmer})`;
-          } else {
-            const g = Math.floor(135 + shimmer * 85);
-            ctx.fillStyle = `rgba(28, ${g}, 92, ${reveal * 0.92})`;
-          }
-          ctx.fillText(cell.ch, cx + cell.x * scale, cy + cell.y * scale);
-        }
-      }
-
-      // Фаза 3+: золотая спираль гирлянды
-      if (phase >= 3) {
-        spiralProgress = Math.min(1, spiralProgress + 0.011);
-        const count = Math.floor(spiralPts.length * spiralProgress);
-
-        for (let i = 1; i < count; i++) {
-          const p0 = spiralPts[i - 1];
-          const p1 = spiralPts[i];
-          const front = p1.z > -0.15;
-          ctx.beginPath();
-          ctx.moveTo(cx + p0.x * scale, cy + p0.y * scale);
-          ctx.lineTo(cx + p1.x * scale, cy + p1.y * scale);
-          ctx.strokeStyle = front ? "rgba(254, 240, 138, 0.92)" : "rgba(202, 138, 4, 0.35)";
-          ctx.lineWidth = (front ? 2.4 : 1.3) * scale;
-          ctx.shadowColor = "#facc15";
-          ctx.shadowBlur = front ? 12 : 0;
-          ctx.stroke();
-          ctx.shadowBlur = 0;
-        }
-
-        if (count > 0 && spiralProgress < 1) {
-          const tip = spiralPts[count - 1];
-          ctx.beginPath();
-          ctx.arc(cx + tip.x * scale, cy + tip.y * scale, 4.5 * scale, 0, Math.PI * 2);
-          ctx.fillStyle = "#ffffff";
-          ctx.shadowColor = "#fef08a";
-          ctx.shadowBlur = 20;
-          ctx.fill();
-          ctx.shadowBlur = 0;
-        }
-      }
-
-      // Фаза 4: вспышка звезды, затем возврат к сердцу на макушке
-      if (phase >= 2) {
-        if (phase === 4) {
-          starPower = Math.min(1, starPower + 0.04);
-        } else if (phase >= 5) {
-          starPower = Math.max(0, starPower - 0.035);
-        }
-        drawTopHeart(cx, heartCenterY, 1.25 * scale, elapsed, phase >= 5 ? 0.8 : 0.2);
-        drawFourPointStar(cx, heartCenterY - 2 * scale, starPower, elapsed);
-      }
-
-      requestAnimationFrame(render);
-    }
-
-    const lines = [
-      ['<span class="kw">const</span> words = <span class="str">"я тебя люблю"</span>'],
-      ['<span class="kw">const</span> heart = <span class="fn">fill</span>(words)'],
-      ['<span class="kw">const</span> fir = <span class="fn">grom</span>(heart)'],
-      ['<span class="kw">for</span> (<span class="kw">const</span> branch <span class="kw">of</span> fir) <span class="op">{</span>'],
-      ['  <span class="kw">await</span> branch.<span class="fn">unfold</span>()'],
-      ['<span class="op">}</span>'],
-      ['<span class="kw">const</span> light = fir.<span class="fn">glow</span>()'],
-      ['light.<span class="fn">spiralTo</span>(fir.top)'],
-      ['<span class="kw">await</span> heart.<span class="fn">pause</span>()'],
-      ['heart.<span class="fn">shine</span>()'],
-      ['<span class="kw">return</span> heart.<span class="fn">wish</span>()']
-    ];
-
-    function typeTitle(text, cb) {
-      const el = document.getElementById("title");
-      let i = 0;
-      const iv = setInterval(() => {
-        el.innerHTML = text.slice(0, ++i) + '<span class="cursor"></span>';
-        if (i >= text.length) {
-          clearInterval(iv);
-          if (cb) cb();
-        }
-      }, 95);
-    }
-
-    function renderCodeUpTo(idx) {
-      const area = document.getElementById("code-area");
-      const start = Math.max(0, idx - 3);
-      area.innerHTML = lines
-        .slice(start, idx + 1)
-        .map((html, k) => `<div class="code-line"><span class="ln">${start + k + 1}</span><span>${html}</span></div>`)
-        .join("");
-    }
-
-    setTimeout(() => {
-      const loader = document.getElementById("loader");
-      loader.style.opacity = "0";
-      setTimeout(() => loader.remove(), 550);
-
-      phase = 1;
-      requestAnimationFrame(render);
-      typeTitle(CONFIG.titleText);
-
-      lines.forEach((_, idx) => {
-        setTimeout(() => {
-          renderCodeUpTo(idx);
-          if (idx === 2) phase = 2;
-          if (idx === 7) phase = 3;
-          if (idx === 9) phase = 4;
-          if (idx === 10) {
-            setTimeout(() => {
-              phase = 5;
-              document.getElementById("editor").classList.add("hidden");
-              const msg = document.getElementById("final-msg");
-              msg.innerText = CONFIG.finalText;
-              msg.classList.add("show");
-            }, 1800);
-          }
-        }, 650 + idx * 950);
-      });
-    }, 1050);
-  </script>
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
 </body>
 </html>
