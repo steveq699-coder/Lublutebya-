@@ -1,216 +1,509 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Ёлка для тебя</title>
-<style>
-html,body{margin:0;height:100%;background:#000;overflow:hidden}
-canvas{display:block;width:100%;height:100%;cursor:pointer}
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>wish.ts — Новогодняя ёлка</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+    .stage {
+      position: relative;
+      width: min(100vw, 56.25vh);
+      height: min(100vh, 177.78vw);
+      background: #000;
+      overflow: hidden;
+    }
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .replay {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      z-index: 20;
+      background: rgba(255,255,255,0.12);
+      color: #fff;
+      border: 1px solid rgba(255,255,255,0.22);
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 12px;
+      cursor: pointer;
+      opacity: 0.55;
+      transition: opacity 0.2s;
+    }
+    .replay:hover { opacity: 1; }
+  </style>
 </head>
 <body>
-<canvas id="c"></canvas>
-<script>
-// ===== МОЖНО МЕНЯТЬ =====
-const TITLE = 'для тебя';
-const WORDS = 'я тебя люблю te amo ich liebe dich i love you ';
-const WISH = ['с новым годом, маленькая ❤️', 'следующую ёлку уже вместе', 'наряжать будем)'];
-// ========================
+  <button class="replay" id="replayBtn">Повтор (0:14–0:32)</button>
+  <div class="stage">
+    <canvas id="c"></canvas>
+  </div>
 
-const c = document.getElementById('c'), g = c.getContext('2d');
-const W = 480, H = 854;
-let S, ox, oy, start = performance.now();
-function resize() {
-  const d = Math.min(devicePixelRatio || 1, 2);
-  c.width = innerWidth * d; c.height = innerHeight * d;
-  S = Math.min(c.width / W, c.height / H);
-  ox = (c.width - W * S) / 2; oy = (c.height - H * S) / 2;
-}
-addEventListener('resize', resize); resize();
-c.onclick = () => start = performance.now();   // клик — заново
+  <script>
+    const canvas = document.getElementById("c");
+    const ctx = canvas.getContext("2d");
 
-const rnd = (a, b) => a + Math.random() * (b - a);
-const clamp = v => Math.max(0, Math.min(1, v));
-const ease = v => 1 - Math.pow(1 - clamp(v), 3);
-const TOP = 135, BOTTOM = 615;
+    // Внутреннее разрешение 9:16
+    const W = 720;
+    const H = 1280;
+    canvas.width = W;
+    canvas.height = H;
 
-// ===== Ёлка: буквы, собранные в ветки =====
-const HY = 300;                                   // где рождается сердце
-const mix = (a, b, k) => a + (b - a) * k;
-const smooth = v => { v = clamp(v); return v * v * (3 - 2 * v); };
-const dots = [];
-let n = 0;
-for (let tier = 0; tier < 7; tier++) {
-  const p = tier / 6;
-  const top = TOP + p * 370, half = 30 + p * 172, height = 55 + p * 45;
-  for (let i = 0; i < 320 + p * 1100; i++) {
-    const u = rnd(-1, 1), v = Math.random(), au = Math.abs(u);
-    const jag = Math.abs(Math.sin(u * 11 + tier)) * 14 * v;   // зубчики веток
-    const x = u * half * (0.18 + 0.82 * v);
-    const y = top + v * height * (0.75 + 0.25 * au) + jag + au * au * v * 8;
-    const snow = v > 0.62 && Math.random() < 0.42;
-    const ring = rnd(0, 6.283), rr = rnd(68, 92) + 10 * Math.sin(ring * 9);
-    const petal = Math.floor(rnd(0, 7));
-    dots.push({
-      x, y, tier, snow, ch: WORDS[n++ % WORDS.length],
-      light: snow ? rnd(72, 94) : rnd(10, 18) + v * v * 42,
-      hue: rnd(155, 172),
-      rx: Math.cos(ring) * rr, ry: Math.sin(ring) * rr,  // кольцо вокруг сердца
-      pa: petal / 7 * 6.283 + rnd(-0.22, 0.22) * (1 - v), pr: v,
-      delay: rnd(0, 0.25) + p * 0.15,
-      au, v, blink: rnd(0, 7), rate: rnd(3, 8)
+    // Длительность сцены: 0:14 -> 0:32 = 18 секунд
+    const DURATION = 18.0;
+
+    // Строки кода из wish.ts
+    const CODE_LINES = [
+      { n: 1,  text: 'const words = "я тебя люблю"' },
+      { n: 2,  text: 'const heart = fill(words)' },
+      { n: 3,  text: 'const fir = grom(heart)' },
+      { n: 4,  text: 'for (const branch of fir) {' },
+      { n: 5,  text: '  await branch.unfold()' },
+      { n: 6,  text: '}' },
+      { n: 7,  text: 'const light = fir.glow()' },
+      { n: 8,  text: 'light.spiralTo(fir.top)' },
+      { n: 9,  text: 'await heart.pause()' },
+      { n: 10, text: 'heart.shine()' },
+      { n: 11, text: 'return heart.wish()' },
+    ];
+
+    const GLYPHS = ("ятебялюблюichliebedichloveu01#$%&*+<>?/").split("");
+
+    // Утилиты
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const easeOutCubic = t => 1 - Math.pow(1 - t, 3);
+    const easeInOutCubic = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+    // Псевдослучайный генератор для стабильного рисунка
+    function mulberry32(seed) {
+      let a = seed >>> 0;
+      return function() {
+        a |= 0; a = a + 0x6D2B79F5 | 0;
+        let t = Math.imul(a ^ a >>> 15, 1 | a);
+        t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+        return ((t ^ t >>> 14) >>> 0) / 4294967296;
+      };
+    }
+
+    const rng = mulberry32(20261231);
+
+    // Проверка попадания в форму сердца
+    function inHeart(nx, ny) {
+      // nx in [-1.2, 1.2], ny in [-1.2, 1.2]
+      const x = nx * 1.15;
+      const y = -ny * 1.15 + 0.15;
+      const a = x * x + y * y - 1;
+      return a * a * a - x * x * y * y * y <= 0;
+    }
+
+    // Генерация частиц сердца (красные символы)
+    const heartParticles = [];
+    for (let i = 0; i < 620; i++) {
+      let px = 0, py = 0, ok = false;
+      for (let k = 0; k < 40; k++) {
+        const nx = (rng() * 2 - 1) * 1.15;
+        const ny = (rng() * 2 - 1) * 1.15;
+        if (inHeart(nx, ny)) { px = nx; py = ny; ok = true; break; }
+      }
+      if (!ok) continue;
+      heartParticles.push({
+        nx: px,
+        ny: py,
+        char: GLYPHS[Math.floor(rng() * GLYPHS.length)],
+        size: 11 + rng() * 9,
+        tone: rng(),
+        phase: rng() * Math.PI * 2,
+      });
+    }
+
+    // Генерация частиц ёлки (зелёные ярусы с «матричными» символами)
+    const treeParticles = [];
+    const tiers = 6;
+    for (let i = 0; i < 2300; i++) {
+      const t = Math.pow(rng(), 0.82); // 0 = верхушка, 1 = низ
+      const tierIndex = Math.min(tiers - 1, Math.floor(t * tiers));
+      const tierLocal = (t * tiers) - tierIndex;
+
+      // Ступенчатые ветви ёлки
+      const baseHalfW = lerp(18, 285, t);
+      const branchFlare = 0.72 + 0.36 * Math.sin(tierLocal * Math.PI);
+      const halfW = baseHalfW * branchFlare;
+
+      const xOffset = (rng() * 2 - 1) * halfW;
+      const edgeFactor = Math.abs(xOffset) / Math.max(1, halfW);
+      if (rng() < edgeFactor * 0.45) continue;
+
+      const yNorm = t; // 0..1
+      const yTree = lerp(335, 855, yNorm) + (rng() - 0.5) * 14;
+      const xTree = W / 2 + xOffset;
+
+      // Начальные координаты вокруг сердца (эффект раскрытия матрицы)
+      const angle = rng() * Math.PI * 2;
+      const radius = 50 + rng() * 190;
+      const startX = W / 2 + Math.cos(angle) * radius;
+      const startY = 420 + Math.sin(angle) * radius * 0.85;
+
+      treeParticles.push({
+        startX,
+        startY,
+        x: xTree,
+        y: yTree,
+        yNorm,
+        char: GLYPHS[Math.floor(rng() * GLYPHS.length)],
+        size: 11 + rng() * 8,
+        bright: rng(),
+        phase: rng() * Math.PI * 2,
+        speed: 1.5 + rng() * 3.5,
+      });
+    }
+
+    // Искры спиральной гирлянды
+    const sparkles = [];
+    for (let i = 0; i < 180; i++) {
+      sparkles.push({
+        progress: rng(),
+        radialOffset: (rng() - 0.5) * 26,
+        size: 2 + rng() * 4.5,
+        phase: rng() * Math.PI * 2,
+      });
+    }
+
+    function drawCodeEditor(t) {
+      // Скрытие редактора с 11.0s (0:25) до 12.2s (0:26.2)
+      const hideT = clamp((t - 11.0) / 1.2, 0, 1);
+      if (hideT >= 1) return;
+
+      const alpha = 1 - easeInOutCubic(hideT);
+      const slideY = easeInOutCubic(hideT) * 260;
+
+      const boxX = 26;
+      const boxW = W - 52;
+      const boxH = 268;
+      const boxY = H - boxH - 28 + slideY;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      // Фон окна
+      ctx.fillStyle = "rgba(18, 20, 26, 0.92)";
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
+      ctx.lineWidth = 2;
+      roundRect(ctx, boxX, boxY, boxW, boxH, 20);
+      ctx.fill();
+      ctx.stroke();
+
+      // Шапка окна (точки + wish.ts)
+      const dots = ["#ff5f56", "#ffbd2e", "#27c93f"];
+      dots.forEach((c, idx) => {
+        ctx.fillStyle = c;
+        ctx.beginPath();
+        ctx.arc(boxX + 26 + idx * 24, boxY + 24, 7, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      ctx.fillStyle = "rgba(255,255,255,0.68)";
+      ctx.font = "500 20px ui-monospace, monospace";
+      ctx.fillText("wish.ts", boxX + 114, boxY + 31);
+
+      // Прокрутка кода в зависимости от времени
+      let scrollOffset = 0;
+      if (t > 2.2) scrollOffset += clamp((t - 2.2) / 1.4, 0, 1) * 2;
+      if (t > 4.5) scrollOffset += clamp((t - 4.5) / 1.5, 0, 1) * 3;
+      if (t > 7.0) scrollOffset += clamp((t - 7.0) / 1.4, 0, 1) * 2;
+
+      const activeLine =
+        t < 2.2 ? 4 :
+        t < 4.5 ? 5 :
+        t < 6.8 ? 7 :
+        t < 8.8 ? 9 : 11;
+
+      const lineH = 34;
+      const viewTop = boxY + 56;
+      const viewH = boxH - 72;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(boxX + 10, viewTop, boxW - 20, viewH);
+      ctx.clip();
+
+      CODE_LINES.forEach((line, idx) => {
+        const y = viewTop + 24 + (idx - scrollOffset) * lineH;
+        if (y < viewTop - 30 || y > viewTop + viewH + 30) return;
+
+        if (line.n === activeLine) {
+          ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+          ctx.fillRect(boxX + 12, y - 22, boxW - 24, lineH - 2);
+        }
+
+        ctx.fillStyle = "rgba(148, 163, 184, 0.55)";
+        ctx.font = "19px ui-monospace, monospace";
+        ctx.textAlign = "right";
+        ctx.fillText(String(line.n), boxX + 54, y);
+
+        ctx.textAlign = "left";
+        ctx.fillStyle = line.n === activeLine ? "#f8fafc" : "#cbd5e1";
+        ctx.font = "21px ui-monospace, monospace";
+        ctx.fillText(line.text, boxX + 76, y);
+      });
+
+      ctx.restore();
+      ctx.restore();
+    }
+
+    function drawHeader(t) {
+      // «для тебя|» исчезает к ~0:25 (t = 11.0)
+      const alpha = 1 - clamp((t - 10.3) / 1.0, 0, 1);
+      if (alpha <= 0) return;
+
+      const blink = Math.sin(t * 7.5) > 0 ? "|" : " ";
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "500 44px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`для тебя${blink}`, W / 2, 130);
+      ctx.restore();
+    }
+
+    function drawHeart(t) {
+      // Появление сердца с 0.5s, смещение вверх на макушку 1.2s -> 2.8s
+      const appear = clamp((t - 0.5) / 0.7, 0, 1);
+      if (appear <= 0) return;
+
+      const moveT = easeInOutCubic(clamp((t - 1.2) / 1.6, 0, 1));
+      const scale = lerp(1.32, 0.54, moveT) * easeOutCubic(appear);
+      const cx = W / 2;
+      const cy = lerp(455, 272, moveT);
+
+      const shinePulse = t >= 8.2 ? 0.5 + 0.5 * Math.sin((t - 8.2) * 5) : 0;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(scale, scale);
+
+      for (const p of heartParticles) {
+        const flicker = 0.72 + 0.28 * Math.sin(t * 6 + p.phase);
+        const r = Math.round(lerp(185, 255, p.tone));
+        const g = Math.round(lerp(18, 95 + shinePulse * 90, p.tone * 0.6));
+        const b = Math.round(lerp(45, 125 + shinePulse * 80, p.tone * 0.5));
+
+        ctx.fillStyle = `rgba(${r},${g},${b},${flicker.toFixed(2)})`;
+        ctx.font = `700 ${p.size}px ui-monospace, monospace`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(p.char, p.nx * 145, p.ny * 135);
+      }
+
+      ctx.restore();
+    }
+
+    function drawTree(t) {
+      const unfold = easeOutCubic(clamp((t - 1.1) / 3.2, 0, 1));
+      if (unfold <= 0) return;
+
+      const glowBoost = t >= 4.8 ? 0.25 + 0.2 * Math.sin(t * 4.2) : 0;
+
+      ctx.save();
+      for (const p of treeParticles) {
+        const localT = clamp((unfold - p.yNorm * 0.25) / 0.75, 0, 1);
+        const ease = easeInOutCubic(localT);
+        const x = lerp(p.startX, p.x, ease);
+        const y = lerp(p.startY, p.y, ease);
+
+        const matrixWave = 0.5 + 0.5 * Math.sin(t * p.speed + p.phase + p.yNorm * 7);
+        const alpha = clamp(unfold * (0.45 + 0.55 * matrixWave + glowBoost * 0.3), 0, 1);
+
+        const g = Math.round(lerp(135, 255, p.bright * 0.7 + matrixWave * 0.3));
+        const r = Math.round(lerp(15, 120, p.bright * 0.45));
+        const b = Math.round(lerp(75, 185, p.bright * 0.55));
+
+        ctx.fillStyle = `rgba(${r},${g},${b},${alpha.toFixed(2)})`;
+        ctx.font = `600 ${p.size}px ui-monospace, monospace`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+
+        const glyph = matrixWave > 0.92
+          ? GLYPHS[(Math.floor(t * 14 + p.phase * 10)) % GLYPHS.length]
+          : p.char;
+        ctx.fillText(glyph, x, y);
+      }
+      ctx.restore();
+    }
+
+    function spiralPoint(progress) {
+      // От низа ёлки (progress = 0) к макушке (progress = 1)
+      const y = lerp(855, 272, progress);
+      const halfW = lerp(275, 16, Math.pow(progress, 0.85));
+      const turns = 5.4;
+      const angle = progress * Math.PI * 2 * turns;
+      const x = W / 2 + Math.cos(angle) * halfW;
+      const depth = Math.sin(angle); // -1..1
+      return { x, y, depth };
+    }
+
+    function drawSpiralLight(t) {
+      // Старт гирлянды с ~5.3s (0:19.3), достигает верха к ~8.2s (0:22.2)
+      const prog = clamp((t - 5.3) / 2.9, 0, 1);
+      if (prog <= 0) return;
+
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+
+      // Основная линия гирлянды
+      const steps = 220;
+      const maxStep = Math.floor(steps * prog);
+      ctx.beginPath();
+      for (let i = 0; i <= maxStep; i++) {
+        const p = spiralPoint(i / steps);
+        if (i === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      }
+      ctx.strokeStyle = "rgba(255, 204, 92, 0.65)";
+      ctx.lineWidth = 5;
+      ctx.shadowColor = "#ffbe3b";
+      ctx.shadowBlur = 18;
+      ctx.stroke();
+
+      // Искры
+      for (const s of sparkles) {
+        if (s.progress > prog) continue;
+        const pt = spiralPoint(s.progress);
+        const twinkle = 0.4 + 0.6 * Math.sin(t * 9 + s.phase);
+        ctx.fillStyle = `rgba(255, 232, 150, ${(twinkle * 0.85).toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(pt.x + s.radialOffset * 0.35, pt.y + s.radialOffset * 0.2, s.size * twinkle, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Голова огонька
+      const head = spiralPoint(prog);
+      const grad = ctx.createRadialGradient(head.x, head.y, 2, head.x, head.y, 38);
+      grad.addColorStop(0, "rgba(255,255,240,1)");
+      grad.addColorStop(0.4, "rgba(255,205,70,0.85)");
+      grad.addColorStop(1, "rgba(255,160,20,0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(head.x, head.y, 38, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function drawStar(t) {
+      // Звезда вспыхивает на 8.0s (0:22) и к 11.8s (0:25.8) растворяется/сливается с сердцем
+      const appear = easeOutCubic(clamp((t - 8.0) / 0.5, 0, 1));
+      const fadeOut = 1 - easeInOutCubic(clamp((t - 11.2) / 1.1, 0, 1));
+      const alpha = appear * fadeOut;
+      if (alpha <= 0) return;
+
+      const cx = W / 2;
+      const cy = 228;
+      const pulse = 0.85 + 0.25 * Math.sin(t * 8);
+
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = alpha;
+      ctx.translate(cx, cy);
+
+      const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 95 * pulse);
+      glow.addColorStop(0, "rgba(255,255,245,1)");
+      glow.addColorStop(0.3, "rgba(255,215,90,0.75)");
+      glow.addColorStop(1, "rgba(255,170,20,0)");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(0, 0, 95 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 4-лучевая вспышка
+      ctx.fillStyle = "#fff7d6";
+      ctx.beginPath();
+      const outer = 62 * pulse;
+      const inner = 9;
+      for (let i = 0; i < 8; i++) {
+        const r = i % 2 === 0 ? outer : inner;
+        const a = (i * Math.PI) / 4;
+        const x = Math.cos(a) * r;
+        const y = Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function drawWishText(t) {
+      // Появление поздравления с 13.0s (0:27)
+      const alpha = easeOutCubic(clamp((t - 13.0) / 0.8, 0, 1));
+      if (alpha <= 0) return;
+
+      const lines = [
+        "с новым годом, маленькая ❤️",
+        "следующую ёлку уже вместе",
+        "наряжать будем)",
+      ];
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "600 38px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "center";
+
+      lines.forEach((line, i) => {
+        ctx.fillText(line, W / 2, 995 + i * 54);
+      });
+      ctx.restore();
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    let startTime = performance.now();
+
+    function render(now) {
+      const elapsed = ((now - startTime) / 1000) % DURATION;
+
+      ctx.fillStyle = "#000";
+      ctx.fillRect(0, 0, W, H);
+
+      drawHeader(elapsed);
+      drawTree(elapsed);
+      drawSpiralLight(elapsed);
+      drawHeart(elapsed);
+      drawStar(elapsed);
+      drawCodeEditor(elapsed);
+      drawWishText(elapsed);
+
+      requestAnimationFrame(render);
+    }
+
+    document.getElementById("replayBtn").addEventListener("click", () => {
+      startTime = performance.now();
     });
-  }
-}
-dots.sort((a, b) => b.tier - a.tier || a.y - b.y);
 
-function tree(t) {
-  g.font = 'bold 8.5px monospace';
-  const appear = smooth((t - 0.4) / 0.8);
-  if (!appear) return;
-  const wave = (t - 8) / 1.4;                      // золотая волна сверху вниз
-  for (const d of dots) {
-    // кольцо → ветки свисают из-под сердца → расправляются в ярусы
-    const open = smooth((t - 1.2 - d.delay) / 0.9);
-    const settle = smooth((t - 2.1 - d.delay) / 1.9);
-    const loose = 1 - settle;
-    const apex = heartY(t) + 18;                   // макушка держится за сердце
-    const side = Math.sign(d.x);
-    let hx = d.x * (0.55 + 0.45 * settle)
-      + Math.sin((d.y - TOP) / 30 + side * t * 4 + d.tier) * 30 * loose * d.v;
-    let hy = apex + (d.y - TOP) * (0.45 + 0.55 * settle)
-      - d.au ** 3 * d.v * 75 * loose               // загнутые вверх кончики
-      + Math.cos(d.x / 20 + t * 3) * 12 * loose;
-    let x = mix(W / 2 + d.rx * appear, W / 2 + hx, open);
-    let y = mix(HY + d.ry * appear, hy, open);
-    x = Math.round(x / 4.6) * 4.6;                 // ровная сетка букв
-    y = Math.round(y / 6) * 6;
-    // переливы и мигание
-    const gold = Math.max(0, 1 - Math.abs((d.y - TOP) / 480 - wave) * 4);
-    const flow = Math.max(0, Math.sin(d.x / 34 + t * 2.6) * Math.sin(d.y / 48 - t * 4.2) - 0.35) * 1.5;
-    const glint = flow * open * (1 - 0.7 * smooth((t - 4) / 1));
-    const spark = Math.max(0, Math.sin(t * d.rate + d.blink)) ** 14;
-    const hue = mix(d.hue, 48, clamp(Math.max(gold, glint)));
-    const light = Math.min(95, d.light + gold * 22 + glint * 26 + spark * 50);
-    g.fillStyle = `hsl(${hue},${d.snow ? 22 : 60}%,${light}%)`;
-    g.globalAlpha = appear;
-    g.fillText(d.ch, x, y);
-  }
-  g.globalAlpha = 1;
-}
-
-function heartY(t) { return mix(HY, TOP - 18, smooth((t - 1.4) / 2.6)); }
-
-// ===== Объёмное сердце из букв =====
-const inHeart = (x, y) => (x * x + y * y - 1) ** 3 - x * x * y * y * y < 0;
-const hearts = [];
-for (let y = 1.25; y > -1.05; y -= 0.075)
-  for (let x = -1.2; x < 1.2; x += 0.062) {
-    if (!inHeart(x, y)) continue;
-    const shine = Math.max(0, 1 - Math.hypot(x + 0.45, y - 0.55) * 1.5);
-    const rim = inHeart(x * 1.18, y * 1.18) ? 0 : 1;
-    hearts.push({ x, y: -y, ch: WORDS[n++ % WORDS.length],
-      color: `hsl(${342 + rnd(-6, 6)},${70 - shine * 15}%,${46 + shine * 40 - rim * 12 + rnd(-5, 5)}%)` });
-  }
-
-function letterHeart(x, y, r, alpha) {
-  g.save(); g.globalAlpha = alpha; g.translate(x, y);
-  heartPath(r); g.fillStyle = '#8a1036';
-  g.shadowColor = '#ff2860'; g.shadowBlur = 30; g.fill(); g.shadowBlur = 0;
-  g.font = `bold ${r * 0.11}px monospace`;
-  for (const d of hearts) { g.fillStyle = d.color; g.fillText(d.ch, d.x * r, d.y * r); }
-  g.restore();
-}
-
-function heartPath(r) {
-  g.beginPath();
-  for (let a = 0; a < 6.3; a += 0.1)
-    g.lineTo(r * 1.12 * Math.sin(a) ** 3,
-      -r / 14 * (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)));
-  g.closePath();
-}
-
-function heart(x, y, r, alpha = 1) {                // маленькое глянцевое
-  g.save(); g.globalAlpha = alpha; g.translate(x, y); heartPath(r);
-  const fill = g.createRadialGradient(-r / 3, -r / 3, 1, 0, 0, r * 1.3);
-  fill.addColorStop(0, '#ff7a8c'); fill.addColorStop(0.5, '#e31b3d'); fill.addColorStop(1, '#8c0620');
-  g.fillStyle = fill; g.shadowColor = '#ff2850'; g.shadowBlur = 25; g.fill();
-  g.restore();
-}
-
-function glow(x, y, r, alpha) {
-  g.fillStyle = `rgba(255,190,70,${alpha * 0.18})`;
-  g.beginPath(); g.arc(x, y, r * 3.5, 0, 7); g.fill();
-  g.fillStyle = `rgba(255,235,170,${alpha})`;
-  g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
-}
-
-// Золотая гирлянда: яркая «комета» бежит вверх и оставляет след
-function spiral(t, progress) {
-  if (!progress) return;
-  g.globalCompositeOperation = 'lighter';
-  const N = 1800, head = Math.floor(N * progress);
-  for (let i = 0; i <= head; i++) {
-    const u = i / N, a = u * Math.PI * 7 - 1.4, depth = Math.cos(a);
-    if (depth < -0.2) continue;
-    const y = BOTTOM - 30 - u * (BOTTOM - TOP - 30) + depth * 16;
-    const x = W / 2 + Math.sin(a) * (8 + (1 - u) * 172);
-    const fresh = progress < 1 ? clamp(1 - (head - i) / 140) : 0;
-    const tw = 0.6 + 0.4 * Math.sin(i * 1.7 + t * 6);
-    glow(x + Math.sin(i * 12.9) * 2, y + Math.cos(i * 7.3) * 2,
-         0.6 + tw * 0.8 + fresh * 2, clamp(depth + 0.3) * clamp(tw + fresh));
-    if (progress < 1 && i === head) glow(x, y, 6, 1);
-  }
-  g.globalCompositeOperation = 'source-over';
-}
-
-function star(x, y, r) {
-  g.save(); g.shadowColor = '#ffc14d'; g.shadowBlur = 30; g.fillStyle = '#fff0b8';
-  g.beginPath(); g.moveTo(x, y - r);
-  [[r, 0], [0, r], [-r, 0], [0, -r]].forEach(([dx, dy]) => g.quadraticCurveTo(x, y, x + dx, y + dy));
-  g.fill();
-  g.fillRect(x - 0.6, y - r * 1.8, 1.2, r * 3.6);       // тонкие лучи
-  g.fillRect(x - r * 1.4, y - 0.6, r * 2.8, 1.2);
-  g.restore();
-}
-
-function frame(now) {
-  const t = (now - start) / 1000;
-  g.setTransform(1, 0, 0, 1, 0, 0);
-  g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
-  g.setTransform(S, 0, 0, S, ox, oy);
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-
-  // Надпись сверху печатается по буквам
-  g.fillStyle = '#d8cfc0'; g.font = '18px monospace';
-  g.fillText(TITLE.slice(0, Math.floor(t * 8)) + (t % 1 < 0.5 ? '|' : ' '), W / 2, 70);
-
-  tree(t);
-  spiral(t, clamp((t - 5.3) / 2.5));                 // 5,3–7,8 с
-
-  // Сердце: появляется → поднимается → звезда (8 с) → снова сердце (12 с)
-  const beat = 1 + 0.05 * Math.max(0, Math.sin(t * 5));
-  const up = smooth((t - 1.4) / 2.6);
-  const r = mix(52, 16, up) * beat * smooth((t - 0.4) / 0.6);
-  const y = heartY(t);
-  if (t > 0.4 && t < 8) {
-    const gloss = smooth((t - 2.8) / 1);
-    if (gloss < 1) letterHeart(W / 2, y, r, 1);
-    if (gloss > 0) heart(W / 2, y, r, gloss);
-  } else if (t >= 8 && t < 12) {
-    star(W / 2, TOP - 20, 26 * beat + 30 * Math.max(0, 1 - (t - 8) * 2));
-  } else if (t >= 12) heart(W / 2, TOP - 18, 16 * beat);
-
-  // Поздравление (13 с)
-  g.globalAlpha = clamp(t - 13);
-  g.fillStyle = '#fbeed5'; g.font = 'bold 24px system-ui, sans-serif';
-  WISH.forEach((line, i) => g.fillText(line, W / 2, 690 + i * 36));
-  g.globalAlpha = 1;
-
-  requestAnimationFrame(frame);
-}
-requestAnimationFrame(frame);
-</script>
+    requestAnimationFrame(render);
+  </script>
 </body>
 </html>
