@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>для тебя 🤍</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #050507;
+      color: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 28px 16px 24px;
+    }
+
+    /* Экран загрузки */
+    #loader {
+      position: fixed;
+      inset: 0;
+      background: #050507;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 20;
+      transition: opacity 0.6s ease;
+    }
+    .grid-icon {
+      display: grid;
+      grid-template-columns: repeat(2, 16px);
+      gap: 6px;
+      animation: pulse 1.2s infinite ease-in-out;
+    }
+    .grid-icon div {
+      width: 16px;
+      height: 16px;
+      border-radius: 4px;
+      background: #e5e7eb;
+    }
+    @keyframes pulse {
+      0%, 100% { transform: scale(0.92); opacity: 0.45; }
+      50% { transform: scale(1.06); opacity: 1; }
+    }
+
+    /* Заголовок сверху */
+    #title {
+      font-size: 20px;
+      font-weight: 500;
+      letter-spacing: 0.5px;
+      color: #f3f4f6;
+      min-height: 28px;
+      z-index: 2;
+      text-align: center;
+    }
+
+    /* Холст с ёлкой */
+    #scene {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+    }
+
+    /* Окно редактора кода */
+    #editor {
+      width: 100%;
+      max-width: 360px;
+      background: rgba(17, 17, 22, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 14px;
+      overflow: hidden;
+      z-index: 3;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.7);
+      transition: opacity 0.8s ease, transform 0.8s ease;
+      backdrop-filter: blur(10px);
+    }
+    .editor-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 10px 14px;
+      background: rgba(255,255,255,0.04);
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+      font-size: 12px;
+      color: #9ca3af;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .dot { width: 9px; height: 9px; border-radius: 50%; }
+    .dot.r { background: #ef4444; }
+    .dot.y { background: #f59e0b; }
+    .dot.g { background: #22c55e; }
+    .editor-body {
+      padding: 12px 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      line-height: 1.55;
+      color: #d1d5db;
+      min-height: 118px;
+      white-space: pre-wrap;
+    }
+    .kw { color: #c084fc; }
+    .fn { color: #60a5fa; }
+    .str { color: #86efac; }
+    .cm { color: #6b7280; }
+
+    /* Финальный текст */
+    #final-msg {
+      position: fixed;
+      bottom: 42px;
+      left: 20px;
+      right: 20px;
+      text-align: center;
+      font-size: 17px;
+      line-height: 1.5;
+      color: #f9fafb;
+      opacity: 0;
+      transform: translateY(12px);
+      transition: opacity 1s ease, transform 1s ease;
+      z-index: 4;
+      text-shadow: 0 2px 12px rgba(0,0,0,0.9);
+    }
+    #final-msg.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  </style>
+</head>
+<body>
+
+  <div id="loader">
+    <div class="grid-icon"><div></div><div></div><div></div><div></div></div>
+  </div>
+
+  <div id="title"></div>
+  <canvas id="scene"></canvas>
+
+  <div id="editor">
+    <div class="editor-head">
+      <div class="dot r"></div><div class="dot y"></div><div class="dot g"></div>
+      <span style="margin-left:6px;">wish.ts</span>
+    </div>
+    <div class="editor-body" id="code-area"></div>
+  </div>
+
+  <div id="final-msg"></div>
+
+  <script>
+    // ======= НАСТРОЙКИ (МЕНЯЙ ЗДЕСЬ) =======
+    const CONFIG = {
+      titleText: "для тебя",
+      treeWords: ["я", "тебя", "люблю", "love", "❤", "✦"],
+      finalText: "с новым годом, маленькая ❤️\nследующую ёлку уже вместе наряжать будем)"
+    };
+    // =======================================
+
+    if (window.Telegram && window.Telegram.WebApp) {
+      Telegram.WebApp.ready();
+      Telegram.WebApp.expand();
+    }
+
+    const canvas = document.getElementById("scene");
+    const ctx = canvas.getContext("2d");
+    let W, H, cx, cy;
+
+    function resize() {
+      W = canvas.width = window.innerWidth * window.devicePixelRatio;
+      H = canvas.height = window.innerHeight * window.devicePixelRatio;
+      ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+      cx = window.innerWidth / 2;
+      cy = window.innerHeight * 0.44;
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    const codeLines = [
+      '<span class="kw">const</span> words = [<span class="str">"я"</span>, <span class="str">"тебя"</span>, <span class="str">"люблю"</span>];',
+      '<span class="kw">const</span> heart = <span class="fn">createHeart</span>(<span class="str">"red"</span>);',
+      '<span class="kw">const</span> fir = <span class="fn">unfold</span>(words, { layers: 16 });',
+      'fir.<span class="fn">spiralTo</span>(heart, <span class="str">"gold"</span>);',
+      'heart.<span class="fn">shine</span>(); <span class="cm">// ✨</span>'
+    ];
+
+    // Точки для ёлки
+    const treePoints = [];
+    const layers = 17;
+    for (let i = 0; i < layers; i++) {
+      const progress = i / (layers - 1);
+      const y = -135 + progress * 255;
+      const halfWidth = 10 + progress * 105;
+      const count = Math.floor(2 + progress * 11);
+      for (let j = 0; j < count; j++) {
+        const t = count === 1 ? 0.5 : j / (count - 1);
+        const x = -halfWidth + t * (halfWidth * 2) + (Math.random() - 0.5) * 10;
+        const word = CONFIG.treeWords[(i + j) % CONFIG.treeWords.length];
+        treePoints.push({
+          x, y, word,
+          appearAt: 0.05 + progress * 0.85,
+          size: 10 + (1 - progress) * 2
+        });
+      }
+    }
+
+    // Точки для золотой спирали
+    const spiralPoints = [];
+    for (let i = 0; i <= 140; i++) {
+      const t = i / 140;
+      const angle = t * Math.PI * 10;
+      const y = 115 - t * 250;
+      const radius = (1 - t) * 110 + 4;
+      const x = Math.sin(angle) * radius;
+      spiralPoints.push({ x, y, t });
+    }
+
+    let phase = 0; // 0: load, 1: heart+code, 2: tree, 3: spiral, 4: shine+final
+    let startTime = 0;
+    let treeProgress = 0;
+    let spiralProgress = 0;
+    let shineAlpha = 0;
+
+    function drawHeart(x, y, size, glow = 0) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(size, size);
+      ctx.beginPath();
+      ctx.moveTo(0, -4);
+      ctx.bezierCurveTo(6, -12, 16, -4, 0, 10);
+      ctx.bezierCurveTo(-16, -4, -6, -12, 0, -4);
+      ctx.closePath();
+      ctx.shadowColor = "#ff2e63";
+      ctx.shadowBlur = 16 + glow * 28;
+      ctx.fillStyle = "#ff2e63";
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function render(ts) {
+      if (!startTime) startTime = ts;
+      const elapsed = (ts - startTime) / 1000;
+
+      ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+
+      if (phase >= 1) {
+        // Сердце на макушке
+        const pulse = 1 + Math.sin(elapsed * 4) * 0.06;
+        drawHeart(cx, cy - 150, 1.35 * pulse, shineAlpha);
+      }
+
+      if (phase >= 2) {
+        treeProgress = Math.min(1, treeProgress + 0.012);
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        for (const p of treePoints) {
+          if (treeProgress >= p.appearAt) {
+            const localAlpha = Math.min(1, (treeProgress - p.appearAt) * 5);
+            ctx.font = `500 ${p.size}px ui-monospace, monospace`;
+            ctx.fillStyle = p.word === "❤"
+              ? `rgba(255, 70, 110, ${localAlpha})`
+              : `rgba(74, 222, 128, ${localAlpha * 0.92})`;
+            ctx.fillText(p.word, cx + p.x, cy + p.y);
+          }
+        }
+      }
+
+      if (phase >= 3) {
+        spiralProgress = Math.min(1, spiralProgress + 0.014);
+        ctx.beginPath();
+        let started = false;
+        for (const sp of spiralPoints) {
+          if (sp.t <= spiralProgress) {
+            if (!started) { ctx.moveTo(cx + sp.x, cy + sp.y); started = true; }
+            else { ctx.lineTo(cx + sp.x, cy + sp.y); }
+          }
+        }
+        ctx.strokeStyle = "rgba(253, 224, 71, 0.85)";
+        ctx.lineWidth = 2.2;
+        ctx.shadowColor = "#facc15";
+        ctx.shadowBlur = 12;
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+      }
+
+      if (phase >= 4) {
+        shineAlpha = Math.min(1, shineAlpha + 0.02);
+      }
+
+      requestAnimationFrame(render);
+    }
+
+    function typeText(el, text, speed = 70) {
+      let i = 0;
+      const timer = setInterval(() => {
+        el.textContent += text[i++];
+        if (i >= text.length) clearInterval(timer);
+      }, speed);
+    }
+
+    // Запуск сценария по таймингам
+    setTimeout(() => {
+      const loader = document.getElementById("loader");
+      loader.style.opacity = "0";
+      setTimeout(() => loader.remove(), 600);
+
+      phase = 1;
+      requestAnimationFrame(render);
+      typeText(document.getElementById("title"), CONFIG.titleText, 90);
+
+      const codeArea = document.getElementById("code-area");
+      codeLines.forEach((line, idx) => {
+        setTimeout(() => {
+          codeArea.innerHTML += line + "\n";
+          if (idx === 2) phase = 2;
+          if (idx === 3) phase = 3;
+          if (idx === 4) {
+            phase = 4;
+            setTimeout(() => {
+              const editor = document.getElementById("editor");
+              editor.style.opacity = "0";
+              editor.style.transform = "translateY(24px)";
+              const finalMsg = document.getElementById("final-msg");
+              finalMsg.innerText = CONFIG.finalText;
+              finalMsg.classList.add("show");
+            }, 2200);
+          }
+        }, 700 + idx * 1400);
+      });
+    }, 1200);
+  </script>
+</body>
+</html>
