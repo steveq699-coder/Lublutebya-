@@ -35,39 +35,100 @@ const clamp = v => Math.max(0, Math.min(1, v));
 const ease = v => 1 - Math.pow(1 - clamp(v), 3);
 const TOP = 135, BOTTOM = 615;
 
-// Буквы, из которых состоит ёлка (6 ярусов веток)
+// ===== Ёлка: буквы, собранные в ветки =====
+const HY = 300;                                   // где рождается сердце
+const mix = (a, b, k) => a + (b - a) * k;
+const smooth = v => { v = clamp(v); return v * v * (3 - 2 * v); };
 const dots = [];
-const tiers = 6;
-for (let y = TOP, i = 0; y < BOTTOM; y += 6) {
-  const p = (y - TOP) / (BOTTOM - TOP);
-  const f = (p * tiers) % 1;                       // позиция внутри яруса
-  const half = 6 + p * 180 * (0.68 + 0.38 * f);
-  for (let x = -half; x <= half; x += 4.6) {
-    const edge = Math.abs(x) / half;
-    const tip = f > 0.66 && Math.random() < (f - 0.45);
-    const light = tip ? rnd(60, 85) : rnd(14, 26) + f * 22;
+let n = 0;
+for (let tier = 0; tier < 7; tier++) {
+  const p = tier / 6;
+  const top = TOP + p * 370, half = 24 + p * 165, height = 55 + p * 45;
+  for (let i = 0; i < 220 + p * 850; i++) {
+    const u = rnd(-1, 1), v = Math.random(), au = Math.abs(u);
+    const jag = Math.abs(Math.sin(u * 11 + tier)) * 14 * v;   // зубчики веток
+    const x = u * half * (0.18 + 0.82 * v);
+    const y = top + v * height * (0.75 + 0.25 * au) + jag + au * au * v * 8;
+    const snow = v > 0.62 && Math.random() < 0.3;
+    const ring = rnd(0, 6.283), rr = rnd(48, 72) + 10 * Math.sin(ring * 9);
+    const petal = Math.floor(rnd(0, 7));
     dots.push({
-      x: W / 2 + x + rnd(-2, 2),
-      y: y + rnd(-2, 2) + edge * edge * 14 + Math.sin(x / 9) * 4 * f,
-      ch: WORDS[i++ % WORDS.length],
-      color: `hsl(${rnd(150, 170)},${tip ? 30 : 60}%,${light}%)`,
-      delay: p * 0.9 + rnd(0, 0.5),
-      phase: rnd(0, 7)
+      x, y, tier, snow, ch: WORDS[n++ % WORDS.length],
+      light: snow ? rnd(65, 90) : rnd(9, 20) + v * 26,
+      hue: rnd(155, 172),
+      rx: Math.cos(ring) * rr, ry: Math.sin(ring) * rr,  // кольцо вокруг сердца
+      pa: petal / 7 * 6.283 + rnd(-0.22, 0.22) * (1 - v), pr: v,
+      delay: rnd(0, 0.25) + p * 0.15
     });
   }
 }
+dots.sort((a, b) => a.tier - b.tier || a.y - b.y);
 
-function heart(x, y, r) {
-  g.save(); g.translate(x, y); g.scale(r / 17, r / 17);
-  g.shadowColor = '#ff2850'; g.shadowBlur = 25;
-  const fill = g.createRadialGradient(-6, -6, 2, 0, 0, 20);
-  fill.addColorStop(0, '#ff6b88'); fill.addColorStop(1, '#b30d32');
-  g.fillStyle = fill;
+function tree(t) {
+  g.font = 'bold 7px monospace';
+  const appear = smooth((t - 0.4) / 0.8);
+  if (!appear) return;
+  const wave = (t - 8) / 1.4;                      // золотая волна сверху вниз
+  for (const d of dots) {
+    // 1) кольцо → 2) закрученные лепестки-ветки → 3) ёлка
+    const open = smooth((t - 1.2 - d.delay) / 1.0);
+    const settle = smooth((t - 2.2 - d.delay) / 1.6);
+    const curl = d.pa + d.pr * d.pr * 1.5 + (t - 1.2) * 0.35;
+    const R = 25 + d.pr * 165;
+    const px = W / 2 + Math.cos(curl) * R;
+    const py = 400 + Math.sin(curl) * R * 0.8 + d.pr * 60;
+    let x = mix(W / 2 + d.rx * appear, px, open);
+    let y = mix(HY + d.ry * appear, py, open);
+    // ветки по пути изгибаются, концы загибаются вверх
+    const bend = Math.sin(settle * Math.PI);
+    x = mix(x, W / 2 + d.x, settle) + Math.sin(d.y / 22 + t * 3) * 14 * bend;
+    y = mix(y, d.y, settle) - bend * Math.abs(d.x) * 0.22;
+    const gold = Math.max(0, 1 - Math.abs((d.y - TOP) / 480 - wave) * 4);
+    const olive = open * (1 - settle);             // жёлто-оливковый отлив
+    const hue = mix(d.hue, 48, Math.max(gold, olive * d.pr));
+    const light = d.light + gold * 22 + olive * 12 + 6 * Math.sin(t * 3 + d.x + d.y);
+    g.fillStyle = `hsl(${hue},${d.snow ? 22 : 60}%,${light}%)`;
+    g.globalAlpha = appear;
+    g.fillText(d.ch, x, y);
+  }
+  g.globalAlpha = 1;
+}
+
+// ===== Объёмное сердце из букв =====
+const inHeart = (x, y) => (x * x + y * y - 1) ** 3 - x * x * y * y * y < 0;
+const hearts = [];
+for (let y = 1.25; y > -1.05; y -= 0.075)
+  for (let x = -1.2; x < 1.2; x += 0.062) {
+    if (!inHeart(x, y)) continue;
+    const shine = Math.max(0, 1 - Math.hypot(x + 0.45, y - 0.55) * 1.5);
+    const rim = inHeart(x * 1.18, y * 1.18) ? 0 : 1;
+    hearts.push({ x, y: -y, ch: WORDS[n++ % WORDS.length],
+      color: `hsl(${342 + rnd(-6, 6)},${70 - shine * 15}%,${30 + shine * 48 - rim * 9 + rnd(-5, 5)}%)` });
+  }
+
+function letterHeart(x, y, r, alpha) {
+  g.save(); g.globalAlpha = alpha; g.translate(x, y);
+  heartPath(r); g.fillStyle = '#5c0a22';
+  g.shadowColor = '#ff2860'; g.shadowBlur = 30; g.fill(); g.shadowBlur = 0;
+  g.font = `bold ${r * 0.11}px monospace`;
+  for (const d of hearts) { g.fillStyle = d.color; g.fillText(d.ch, d.x * r, d.y * r); }
+  g.restore();
+}
+
+function heartPath(r) {
   g.beginPath();
   for (let a = 0; a < 6.3; a += 0.1)
-    g.lineTo(16 * Math.sin(a) ** 3,
-      -(13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)));
-  g.fill(); g.restore();
+    g.lineTo(r * 1.12 * Math.sin(a) ** 3,
+      -r / 14 * (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)));
+  g.closePath();
+}
+
+function heart(x, y, r, alpha = 1) {                // маленькое глянцевое
+  g.save(); g.globalAlpha = alpha; g.translate(x, y); heartPath(r);
+  const fill = g.createRadialGradient(-r / 3, -r / 3, 1, 0, 0, r * 1.3);
+  fill.addColorStop(0, '#ff7a8c'); fill.addColorStop(0.5, '#e31b3d'); fill.addColorStop(1, '#8c0620');
+  g.fillStyle = fill; g.shadowColor = '#ff2850'; g.shadowBlur = 25; g.fill();
+  g.restore();
 }
 
 function glow(x, y, r, alpha) {
@@ -77,21 +138,21 @@ function glow(x, y, r, alpha) {
   g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
 }
 
-// Золотая гирлянда-спираль: u от 0 (низ) до 1 (верхушка)
+// Золотая гирлянда: яркая «комета» бежит вверх и оставляет след
 function spiral(t, progress) {
+  if (!progress) return;
   g.globalCompositeOperation = 'lighter';
-  const N = 700;
-  for (let i = 0; i < N * progress; i++) {
-    const u = i / N;
-    const a = u * Math.PI * 7 + 2.6;
-    const depth = Math.cos(a);                     // < 0 — за ёлкой
-    if (depth < -0.25) continue;
-    const y = BOTTOM - 25 - u * (BOTTOM - TOP - 30) + depth * 14;
-    const x = W / 2 + Math.sin(a) * (10 + (1 - u) * 170);
-    const tw = 0.55 + 0.45 * Math.sin(i * 1.7 + t * 6);
-    glow(x + Math.sin(i * 12.9) * 3, y + Math.cos(i * 7.3) * 3,
-         0.8 + tw * 1.1, clamp(depth + 0.4) * tw);
-    if (progress < 1 && i > N * progress - 2) glow(x, y, 5, 1);
+  const N = 900, head = Math.floor(N * progress);
+  for (let i = 0; i <= head; i++) {
+    const u = i / N, a = u * Math.PI * 7 - 1.4, depth = Math.cos(a);
+    if (depth < -0.2) continue;
+    const y = BOTTOM - 30 - u * (BOTTOM - TOP - 30) + depth * 16;
+    const x = W / 2 + Math.sin(a) * (8 + (1 - u) * 172);
+    const fresh = progress < 1 ? clamp(1 - (head - i) / 70) : 0;
+    const tw = 0.6 + 0.4 * Math.sin(i * 1.7 + t * 6);
+    glow(x + Math.sin(i * 12.9) * 2, y + Math.cos(i * 7.3) * 2,
+         0.7 + tw * 0.8 + fresh * 2, clamp(depth + 0.3) * clamp(tw + fresh));
+    if (progress < 1 && i === head) glow(x, y, 6, 1);
   }
   g.globalCompositeOperation = 'source-over';
 }
@@ -100,7 +161,10 @@ function star(x, y, r) {
   g.save(); g.shadowColor = '#ffc14d'; g.shadowBlur = 30; g.fillStyle = '#fff0b8';
   g.beginPath(); g.moveTo(x, y - r);
   [[r, 0], [0, r], [-r, 0], [0, -r]].forEach(([dx, dy]) => g.quadraticCurveTo(x, y, x + dx, y + dy));
-  g.fill(); g.restore();
+  g.fill();
+  g.fillRect(x - 0.6, y - r * 1.8, 1.2, r * 3.6);       // тонкие лучи
+  g.fillRect(x - r * 1.4, y - 0.6, r * 2.8, 1.2);
+  g.restore();
 }
 
 function frame(now) {
@@ -114,25 +178,21 @@ function frame(now) {
   g.fillStyle = '#d8cfc0'; g.font = '18px monospace';
   g.fillText(TITLE.slice(0, Math.floor(t * 8)) + (t % 1 < 0.5 ? '|' : ' '), W / 2, 70);
 
-  // Ёлка вырастает из сердца (1–4 с)
-  g.font = 'bold 7px monospace';
-  for (const d of dots) {
-    const k = ease((t - 1 - d.delay) / 1.8);
-    if (!k) continue;
-    g.globalAlpha = k * (0.85 + 0.15 * Math.sin(t * 2.5 + d.phase));
-    g.fillStyle = d.color;
-    g.fillText(d.ch, W / 2 + (d.x - W / 2) * k, 300 + (d.y - 300) * k);
-  }
-  g.globalAlpha = 1;
+  tree(t);
+  spiral(t, clamp((t - 5.3) / 2.5));                 // 5,3–7,8 с
 
-  // Гирлянда (5–8 с)
-  spiral(t, clamp((t - 5) / 3));
-
-  // Сердце → звезда (8 с) → снова сердце (12 с)
-  const beat = 1 + 0.07 * Math.max(0, Math.sin(t * 5));
-  const up = ease((t - 1) / 2.2);
-  if (t > 8 && t < 12) star(W / 2, TOP - 22, 30 * beat);
-  else heart(W / 2, 300 - (300 - TOP + 18) * up, (55 - 39 * up) * beat);
+  // Сердце: появляется → поднимается → звезда (8 с) → снова сердце (12 с)
+  const beat = 1 + 0.05 * Math.max(0, Math.sin(t * 5));
+  const up = smooth((t - 1.3) / 2.5);
+  const r = mix(52, 16, up) * beat * smooth((t - 0.4) / 0.6);
+  const y = mix(HY, TOP - 18, up);
+  if (t > 0.4 && t < 8) {
+    const gloss = smooth((t - 2.8) / 1);
+    if (gloss < 1) letterHeart(W / 2, y, r, 1);
+    if (gloss > 0) heart(W / 2, y, r, gloss);
+  } else if (t >= 8 && t < 12) {
+    star(W / 2, TOP - 20, 26 * beat + 30 * Math.max(0, 1 - (t - 8) * 2));
+  } else if (t >= 12) heart(W / 2, TOP - 18, 16 * beat);
 
   // Поздравление (13 с)
   g.globalAlpha = clamp(t - 13);
